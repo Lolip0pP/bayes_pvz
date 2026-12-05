@@ -35,8 +35,7 @@ def main():
     print("\nSampling: 4 chains x 2000 draws (target_accept=0.95)...")
     with model:
         idata = pm.sample(draws=2000, tune=2000, chains=4, cores=1,
-                          target_accept=0.95, random_seed=42, progressbar=True,
-                          mp_ctx="fork")
+                          target_accept=0.95, random_seed=42, progressbar=True)
 
     # Diagnostics
     divs = idata.sample_stats["diverging"].values.astype(bool)
