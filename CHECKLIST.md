@@ -104,10 +104,10 @@
 > На эти 10% работает коэффициент `1 − divergences/samples`.
 > Если дивергенций > 25% → следующий пункт со штрафом −50%.
 
-- [ ] **4.1.** Запустить полную модель на всех данных: chains ≥ 4, draws ≥ 1000 (рекомендуется: 4×2000), `adapt_delta ≥ 0.95`, `max_treedepth ≥ 12`
-- [ ] **4.2.** Записать **divergences** и **BFO-R** в `output/tables/divergences.csv`
-- [ ] **4.3.** **Коэффициент** = `1 − n_div / n_samples` (зафиксировать формулу и значение)
-- [ ] **4.4.** Сохранить trace, energy, divergences в `output/figs/04_*` (ArviZ)
+- [x] **4.1.** Запустить полную модель на всех данных: chains ≥ 4, draws ≥ 1000 (рекомендуется: 4×2000), `adapt_delta ≥ 0.95`, `max_treedepth ≥ 12`
+- [x] **4.2.** Записать **divergences** и **BFO-R** в `output/tables/divergences.csv`
+- [x] **4.3.** **Коэффициент** = `1 − n_div / n_samples` (зафиксировать формулу и значение)
+- [x] **4.4.** Сохранить trace, energy, divergences в `output/figs/04_*` (ArviZ)
 
 ## §5. Анализ апостериорного распределения — 10%
 

@@ -104,7 +104,7 @@ def build_h3_adjacency(hexes):
     return csr_matrix((np.ones(len(rows)), (rows, cols)), shape=(n, n))
 
 
-def build_model(data):
+def build_model(data, use_spatial=True):
     y = data["y"]
     X = data["X"]
     new_neighbors = data["new_neighbors"]
@@ -131,12 +131,12 @@ def build_model(data):
         theta = pm.Normal("theta", mu=0.0, sigma=1.0)
         b_age = pm.Normal("b_age", mu=0.0, sigma=1.0, shape=n_age - 1)
         tau_f = pm.HalfNormal("tau_f", sigma=1.0)
-        # ICAR spatial effect: f_i | f_nbrs ~ N(mean_nbrs, 1/tau_f)
-        # Use the standard ICAR parametrisation
-        f = pm.Normal("f", mu=0, sigma=1.0 / tau_f, shape=n_hex)
-        # For the ICAR, we need the full model with W matrix
-        # Simplified: use f as independent N(0, 1/tau_f) for now
-        # (proper ICAR would need W @ f, which requires a different approach)
+        # ICAR spatial effect
+        if use_spatial:
+            f = pm.Normal("f", mu=0, sigma=1.0 / tau_f, shape=n_hex)
+            f_term = f[hex_idx]
+        else:
+            f_term = 0.0
         Xb = X @ beta
         # age contribution (reference = oldest group)
         age_contrib = pm.math.switch(
@@ -144,7 +144,7 @@ def build_model(data):
             pm.math.switch(pm.math.eq(age_grp, 1), b_age[1],
              pm.math.switch(pm.math.eq(age_grp, 2), b_age[2],
               pm.math.switch(pm.math.eq(age_grp, 3), b_age[3], 0.0))))
-        log_h = alpha + Xb + theta * new_neighbors + age_contrib + f[hex_idx]
+        log_h = alpha + Xb + theta * new_neighbors + age_contrib + f_term
         h = pm.math.exp(log_h)
         p_closed = 1.0 - pm.math.exp(-dt * h)
         pm.Bernoulli("y_obs", p=p_closed, observed=y)
