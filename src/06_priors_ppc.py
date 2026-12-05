@@ -9,17 +9,24 @@ Generates:
   - output/tables/priors_summary.csv
   - output/tables/ppc_summary.csv
 """
+
 import sys
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from common import ROOT, PROC, TABS, FIGS, SNAP, DAYS
 import numpy as np
 import pandas as pd
 import pymc as pm
 import pytensor
+
 pytensor.config.cxx = ""
+
 import matplotlib
+
 matplotlib.use("Agg")
+
 import matplotlib.pyplot as plt
 import arviz as az
 import pickle
@@ -46,7 +53,9 @@ def prior_alpha():
     axes[0].set_title(f"Prior on h = exp(α)\nEmpirical h ≈ {0.0106:.4f}/month")
     axes[0].axvline(0.0106, color="red", ls="--", label="empirical")
     axes[0].legend()
-    axes[1].hist(idata.prior["alpha"].values.reshape(-1), bins=50, edgecolor="white", alpha=0.8)
+    axes[1].hist(
+        idata.prior["alpha"].values.reshape(-1), bins=50, edgecolor="white", alpha=0.8
+    )
     axes[1].set_xlabel("α (log hazard)")
     axes[1].set_title("Prior on α")
     plt.tight_layout()
@@ -64,9 +73,12 @@ def prior_r2d2():
         sigma_g = pm.HalfNormal("sigma_g", sigma=1.0, shape=N_GROUPS)
         # R2 implied: R2 = var_signal / (var_signal + var_noise)
         # For standardized X: var_signal = sum(phi_g * sigma_g^2 * 1/n_x_g * n_x_g) = sum(phi_g * sigma_g^2)
-        beta = pm.Normal("beta", mu=0,
-                         sigma=sigma_g[np.repeat(np.arange(N_GROUPS), group_sizes)],
-                         shape=sum(group_sizes))
+        beta = pm.Normal(
+            "beta",
+            mu=0,
+            sigma=sigma_g[np.repeat(np.arange(N_GROUPS), group_sizes)],
+            shape=sum(group_sizes),
+        )
         idata = pm.sample_prior_predictive(draws=500, random_seed=42)
     # Implied R2
     phi_s = idata.prior["phi"].values.reshape(-1, 4)  # (5000, 4)
@@ -75,9 +87,12 @@ def prior_r2d2():
     r2_implied = var_signal / (var_signal + 1.0)  # noise var = 1 (standardized)
     fig, axes = plt.subplots(1, 3, figsize=(15, 4))
     axes[0].plot(np.arange(N_GROUPS), phi_s.mean(axis=0), "o-", label="mean φ")
-    axes[0].fill_between(np.arange(N_GROUPS),
-                         np.percentile(phi_s, 2.5, axis=0),
-                         np.percentile(phi_s, 97.5, axis=0), alpha=0.3)
+    axes[0].fill_between(
+        np.arange(N_GROUPS),
+        np.percentile(phi_s, 2.5, axis=0),
+        np.percentile(phi_s, 97.5, axis=0),
+        alpha=0.3,
+    )
     axes[0].set_xticks(np.arange(N_GROUPS))
     axes[0].set_xticklabels(GROUP_NAMES, rotation=30)
     axes[0].set_ylabel("φ (share of R²)")
@@ -106,15 +121,24 @@ def prior_theta_age():
         b_age = pm.Normal("b_age", mu=0.0, sigma=1.0, shape=N_AGE - 1)
         idata = pm.sample_prior_predictive(draws=500, random_seed=42)
     fig, axes = plt.subplots(1, 2, figsize=(12, 4))
-    axes[0].hist(idata.prior["theta"].values.reshape(-1), bins=50, edgecolor="white", alpha=0.8)
+    axes[0].hist(
+        idata.prior["theta"].values.reshape(-1), bins=50, edgecolor="white", alpha=0.8
+    )
     axes[0].axvline(0, color="red", ls="--")
     axes[0].set_xlabel("θ (new neighbors effect)")
     axes[0].set_title("Prior on θ: N(0, 1)\nWeakly informative, wide tails")
     age_labels = ["<3m", "3-6m", "6-12m", "12-24m", ">24m (ref)"]
-    axes[1].plot(age_labels[:N_AGE - 1], idata.prior["b_age"].values.reshape(-1, 4).mean(axis=0), "o-")
-    axes[1].fill_between(range(N_AGE - 1),
-                         np.percentile(idata.prior["b_age"].values.reshape(-1, 4), 2.5, axis=0),
-                         np.percentile(idata.prior["b_age"].values.reshape(-1, 4), 97.5, axis=0), alpha=0.3)
+    axes[1].plot(
+        age_labels[: N_AGE - 1],
+        idata.prior["b_age"].values.reshape(-1, 4).mean(axis=0),
+        "o-",
+    )
+    axes[1].fill_between(
+        range(N_AGE - 1),
+        np.percentile(idata.prior["b_age"].values.reshape(-1, 4), 2.5, axis=0),
+        np.percentile(idata.prior["b_age"].values.reshape(-1, 4), 97.5, axis=0),
+        alpha=0.3,
+    )
     axes[1].axhline(0, color="grey", ls="--")
     axes[1].set_ylabel("b_age (log hazard offset)")
     axes[1].set_title("Prior on age effects (ref = oldest)")
@@ -123,6 +147,7 @@ def prior_theta_age():
     plt.close()
     print("Saved: 11_prior_theta_age.png")
     return idata
+
 
 def prior_npv():
     """3.6: Prior on economic parameters for NPV."""
@@ -146,7 +171,11 @@ def prior_npv():
     # Revenue: q_bar * aov * 30 * 0.05 (per sample, per month)
     rev_per_month = q[:, None] * a[:, None] * 30 * 0.05  # (500, 1)
     revenue = np.repeat(rev_per_month, 36, axis=1)  # (500, 36)
-    costs = np.repeat(r[:, None] * 20, 36, axis=1) + np.repeat(s[:, None] * 12, 36, axis=1) + revenue * 0.10
+    costs = (
+        np.repeat(r[:, None] * 20, 36, axis=1)
+        + np.repeat(s[:, None] * 12, 36, axis=1)
+        + revenue * 0.10
+    )
     npv = np.sum((revenue - costs) / disc, axis=1) - c
 
     fig, axes = plt.subplots(1, 3, figsize=(15, 4))
@@ -170,6 +199,7 @@ def prior_npv():
 def prior_predictive_study():
     """3.7: Full prior predictive study."""
     from scipy.stats import rankdata
+
     # Load data shape
     P = pd.read_parquet(PROC / "points_S2_S3.parquet")
     n_points = len(P)
@@ -182,9 +212,12 @@ def prior_predictive_study():
         phi = pm.Dirichlet("phi", a=np.ones(N_GROUPS))
         group_sizes = [5, 4, 1, 2]
         sigma_g = pm.HalfNormal("sigma_g", sigma=1.0, shape=N_GROUPS)
-        beta = pm.Normal("beta", mu=0,
-                         sigma=sigma_g[np.repeat(np.arange(N_GROUPS), group_sizes)],
-                         shape=n_x)
+        beta = pm.Normal(
+            "beta",
+            mu=0,
+            sigma=sigma_g[np.repeat(np.arange(N_GROUPS), group_sizes)],
+            shape=n_x,
+        )
         theta = pm.Normal("theta", mu=0.0, sigma=1.0)
         b_age = pm.Normal("b_age", mu=0.0, sigma=1.0, shape=N_AGE - 1)
         tau_f = pm.HalfNormal("tau_f", sigma=1.0)
@@ -229,7 +262,9 @@ def prior_predictive_study():
 
     fig, axes = plt.subplots(2, 2, figsize=(12, 9))
     axes[0, 0].hist(p_closed.ravel(), bins=50, edgecolor="white", alpha=0.8)
-    axes[0, 0].axvline(empirical_rate, color="red", ls="--", label=f"empirical={empirical_rate:.3f}")
+    axes[0, 0].axvline(
+        empirical_rate, color="red", ls="--", label=f"empirical={empirical_rate:.3f}"
+    )
     axes[0, 0].set_xlabel("P(closed|DT)")
     axes[0, 0].set_title("Prior on P(closed)")
     axes[0, 0].legend()
@@ -237,7 +272,9 @@ def prior_predictive_study():
     axes[0, 1].hist(p_sim, bins=50, edgecolor="white", alpha=0.8)
     axes[0, 1].axvline(empirical_rate, color="red", ls="--")
     axes[0, 1].set_xlabel("Simulated closure rate")
-    axes[0, 1].set_title(f"PPC: closure rate\nempirical={empirical_rate:.3f}, prior median={np.median(p_sim):.3f}")
+    axes[0, 1].set_title(
+        f"PPC: closure rate\nempirical={empirical_rate:.3f}, prior median={np.median(p_sim):.3f}"
+    )
 
     # P(theta > 0)
     axes[1, 0].hist(theta_s, bins=50, edgecolor="white", alpha=0.8)
@@ -250,7 +287,9 @@ def prior_predictive_study():
     phi_s = idata_pp.prior["phi"].values.reshape(-1, 4)  # (n_d, 4)
     p_place_gt_comp = np.mean(phi_s[:, 0] > phi_s[:, 3])
     axes[1, 1].hist(phi_s[:, 0], bins=40, edgecolor="white", alpha=0.5, label="φ_place")
-    axes[1, 1].hist(phi_s[:, 3], bins=40, edgecolor="white", alpha=0.5, label="φ_competition")
+    axes[1, 1].hist(
+        phi_s[:, 3], bins=40, edgecolor="white", alpha=0.5, label="φ_competition"
+    )
     axes[1, 1].set_title(f"P(φ_place > φ_comp)={p_place_gt_comp:.2%}")
     axes[1, 1].legend()
     axes[1, 1].set_xlabel("φ")
@@ -262,24 +301,26 @@ def prior_predictive_study():
     print("Saved: 13_ppc.png")
 
     # Summary table
-    ppc_tab = pd.DataFrame({
-        "статистика": [
-            "P(closed) median",
-            "P(closed) 95% CI",
-            "Empirical closure rate",
-            "P(θ > 0)",
-            "P(φ_place > φ_comp)",
-            "P(NPV < 0) (from 3.6)",
-        ],
-        "значение": [
-            f"{np.median(p_closed):.4f}",
-            f"[{np.percentile(p_closed, 2.5):.4f}, {np.percentile(p_closed, 97.5):.4f}]",
-            f"{empirical_rate:.4f}",
-            f"{p_theta_pos:.2%}",
-            f"{p_place_gt_comp:.2%}",
-            "(see 12_prior_npv.png)",
-        ],
-    })
+    ppc_tab = pd.DataFrame(
+        {
+            "статистика": [
+                "P(closed) median",
+                "P(closed) 95% CI",
+                "Empirical closure rate",
+                "P(θ > 0)",
+                "P(φ_place > φ_comp)",
+                "P(NPV < 0) (from 3.6)",
+            ],
+            "значение": [
+                f"{np.median(p_closed):.4f}",
+                f"[{np.percentile(p_closed, 2.5):.4f}, {np.percentile(p_closed, 97.5):.4f}]",
+                f"{empirical_rate:.4f}",
+                f"{p_theta_pos:.2%}",
+                f"{p_place_gt_comp:.2%}",
+                "(see 12_prior_npv.png)",
+            ],
+        }
+    )
     ppc_tab.to_csv(TABS / "ppc_summary.csv", index=False, encoding="utf-8-sig")
     print("Saved: ppc_summary.csv")
     print(ppc_tab.to_string(index=False))

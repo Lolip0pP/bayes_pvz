@@ -4,22 +4,30 @@ Runs the model on all data: 4 chains x 2000 draws.
 Saves: output/tables/divergences.csv, posterior_diagnostics.csv
        output/figs/14_trace.png, 15_energy.png
 """
+
 import sys
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from common import ROOT, PROC, TABS, FIGS, SNAP, DAYS
 import numpy as np
 import pandas as pd
 import pymc as pm
 import pytensor
+
 pytensor.config.cxx = ""
+
 import matplotlib
+
 matplotlib.use("Agg")
+
 import matplotlib.pyplot as plt
 import arviz as az
 
 # Reuse model from 05
 from importlib import import_module
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 model_mod = import_module("05_model")
 
@@ -34,8 +42,15 @@ def main():
 
     print("\nSampling: 4 chains x 2000 draws (target_accept=0.95)...")
     with model:
-        idata = pm.sample(draws=2000, tune=2000, chains=4, cores=1,
-                          target_accept=0.95, random_seed=42, progressbar=True)
+        idata = pm.sample(
+            draws=2000,
+            tune=2000,
+            chains=4,
+            cores=1,
+            target_accept=0.95,
+            random_seed=42,
+            progressbar=True,
+        )
 
     # Diagnostics
     divs = idata.sample_stats["diverging"].values.astype(bool)
@@ -55,30 +70,36 @@ def main():
     print(f"Min ESS: {ess_min:.0f}")
 
     # Save divergences
-    div_tab = pd.DataFrame({
-        "chain": np.repeat(np.arange(4), 2000),
-        "draw": np.tile(np.arange(2000), 4),
-        "diverging": divs.ravel(),
-    })
+    div_tab = pd.DataFrame(
+        {
+            "chain": np.repeat(np.arange(4), 2000),
+            "draw": np.tile(np.arange(2000), 4),
+            "diverging": divs.ravel(),
+        }
+    )
     div_tab.to_csv(TABS / "divergences.csv", index=False)
     print("Saved: divergences.csv")
 
     # Save diagnostics
     rhat_ds = az.rhat(idata).to_dataset()
-    rhat_arr = rhat_ds.to_array()
-    rhat_tab = pd.DataFrame(rhat_arr.values.reshape(-1, rhat_arr.shape[-1]),
-                            columns=["param", "rhat"])
-    rhat_tab.to_csv(TABS / "posterior_diagnostics.csv", index=False, encoding="utf-8-sig")
+    rhat_flat = rhat_ds.to_array().values.flatten()
+    rhat_tab = pd.DataFrame({"rhat": rhat_flat})
+    rhat_tab.to_csv(
+        TABS / "posterior_diagnostics.csv", index=False, encoding="utf-8-sig"
+    )
     print("Saved: posterior_diagnostics.csv")
 
     # Save idata
     import pickle
+
     with open(TABS / "full_fit.pkl", "wb") as f:
         pickle.dump(idata, f)
     print("Saved: full_fit.pkl")
 
     # Posterior summary
-    summary = az.summary(idata, var_names=["alpha", "theta", "b_age", "beta", "phi", "sigma_g"])
+    summary = az.summary(
+        idata, var_names=["alpha", "theta", "b_age", "beta", "phi", "sigma_g"]
+    )
     summary.to_csv(TABS / "posterior_full_summary.csv", encoding="utf-8-sig")
     print("Saved: posterior_full_summary.csv")
 

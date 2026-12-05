@@ -39,3 +39,5 @@ desktop.ini
 # IDE
 .vscode/
 .idea/
+output/tables/*.pkl
+output/tables/*.pkl
