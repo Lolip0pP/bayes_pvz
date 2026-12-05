@@ -2,7 +2,7 @@
 import sys, re
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import ROOT, RAW, PROC, CRS_M, KREMLIN, RES, to_m, SNAP
+from common import ROOT, RAW, PROC, CRS_M, KREMLIN, RES, to_m, SNAP, xy_m
 from common import PVZ_TYPES, ORDER, INTERVALS, DAYS
 import numpy as np, pandas as pd, geopandas as gpd, h3, pyogrio, pyproj
 from shapely.geometry import Polygon
@@ -165,8 +165,7 @@ def main():
     
     print(f"Офисов (POI): {len(off_lat)}, станций: {len(st)} (из них метро {st.metro.sum()}), ТЦ: {len(malls)}")
     print(f"ПВЗ конкурентов в OSM: {comp.brand_g.value_counts().to_dict()}")
-    print(f"Полнота OSM по пунктам выдачи: WB в OSM {len(wb_osm)} при {len(pvz['S3'])} в реестре "
-          f"({len(wb_osm) / len(pvz['S3']):.0%}) -> конкуренты из OSM это прокси, нужны проверки без них")
+    print(f"WB в OSM: {len(wb_osm)} (проверка полноты — в 03_build_points.py)")
 
     hexes = (hexes
              .merge(to_hex_counts(off_lat, off_lon, "n_office_poi"), left_on="h3", right_index=True, how="left")

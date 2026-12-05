@@ -3,6 +3,7 @@
 Import from any script in src/:
     from common import ROOT, RAW, PROC, FIGS, TABS, SNAP, download, to_m
 """
+
 import gzip
 import shutil
 import warnings
@@ -27,9 +28,9 @@ for p in [RAW / "wb", RAW / "osm", RAW / "kontur", RAW / "district", PROC, FIGS,
     p.mkdir(parents=True, exist_ok=True)
 
 # --- Constants ---
-CRS_M = 32637          # UTM 37N (Moscow)
+CRS_M = 32637  # UTM 37N (Moscow)
 KREMLIN = (55.7520, 37.6175)
-RES = 8                # H3 resolution 8 (~400 m)
+RES = 8  # H3 resolution 8 (~400 m)
 UA = {"User-Agent": "study-project-client/1.0"}
 
 SNAP = {
@@ -40,13 +41,16 @@ SNAP = {
 }
 ORDER = list(SNAP)
 INTERVALS = [(ORDER[i], ORDER[i + 1]) for i in range(len(ORDER) - 1)]
-DAYS = {f"{a}_{b}": (pd.Timestamp(SNAP[b][1]) - pd.Timestamp(SNAP[a][1])).days
-        for a, b in INTERVALS}
+DAYS = {
+    f"{a}_{b}": (pd.Timestamp(SNAP[b][1]) - pd.Timestamp(SNAP[a][1])).days
+    for a, b in INTERVALS
+}
 
 PVZ_TYPES = {1: "t34", 34: "t34", 8: "t8", 14: "t14"}
 
 
 # --- Utilities ---
+
 
 def download(url: str, path: Path) -> Path:
     """Download a file if it doesn't already exist."""
@@ -70,6 +74,7 @@ def to_m(gdf):
 def week_hours(s):
     """Parse workTime string into weekly hours."""
     import re
+
     if not isinstance(s, str) or not s:
         return np.nan
     if "руглосуточно" in s:
@@ -97,5 +102,6 @@ def week_hours(s):
 def xy_m(df):
     """Convert a DataFrame with lat/lon columns to UTM (meters)."""
     import geopandas as gpd
+
     g = gpd.GeoSeries(gpd.points_from_xy(df["lon"], df["lat"]), crs=4326).to_crs(CRS_M)
     return np.c_[g.x, g.y]

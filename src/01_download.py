@@ -8,10 +8,12 @@ Downloads (idempotent — skips files that already exist):
 - Kontur Population 2023 (gpkg)
 - Russia Real Estate 2021 (HuggingFace CSV -> parquet)
 """
+
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from common import RAW, download, SNAP, SNAP  # noqa
 
 
@@ -30,6 +32,7 @@ def main():
     # Kontur
     print("\n[2/4] Kontur Population 2023")
     import gzip, shutil
+
     kontur_gz = download(
         "https://geodata-eu-central-1-kontur-public.s3.amazonaws.com/kontur_datasets/"
         "kontur_population_RU_20231101.gpkg.gz",
@@ -54,6 +57,7 @@ def main():
     # Realty
     print("\n[4/4] Russia Real Estate 2021")
     import pandas as pd
+
     realty_csv = RAW / "district" / "realty_2021.csv"
     realty_msk = RAW / "district" / "realty_2021_moscow.parquet"
     if not realty_msk.exists():
