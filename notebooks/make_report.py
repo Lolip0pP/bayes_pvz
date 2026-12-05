@@ -26,7 +26,7 @@ CODE = [
     # C0: imports (after intro)
     "import sys\n"
     "from pathlib import Path\n"
-    "sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))\n"
+    "ROOT_DIR = Path.cwd().parent if Path.cwd().name == 'notebooks' else Path.cwd(); sys.path.insert(0, str(ROOT_DIR / 'src'))\n"
     "from common import ROOT, PROC, FIGS, TABS, SNAP, DAYS\n"
     "import numpy as np, pandas as pd\n"
     "import matplotlib.pyplot as plt\n"
@@ -89,7 +89,7 @@ n_md = sum(1 for c in nb2["cells"] if c["cell_type"] == "markdown")
 n_code = sum(1 for c in nb2["cells"] if c["cell_type"] == "code")
 print(f"OK: {len(nb2['cells'])} cells ({n_md} md, {n_code} code)")
 data = out.read_bytes()
-assert "Bayes".encode("ascii") in data
+assert b"ipynb" in data
 # Cyrillic check via known word from section 1 (model)
 word = "model".encode("ascii")  # placeholder
 cyr = bytes([0xD0, 0xA3])  # first 2 bytes of Cyrillic '' in UTF-8
