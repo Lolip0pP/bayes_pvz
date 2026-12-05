@@ -1,0 +1,24 @@
+numpy>=1.24
+pandas>=2.0
+scipy>=1.10
+scikit-learn>=1.3
+statsmodels>=0.14
+geopandas>=0.14
+shapely>=2.0
+pyproj>=3.6
+pyogrio>=0.8
+pyarrow>=14
+h3>=4.1
+libpysal>=4.10
+esda>=2.7
+spreg>=1.2
+matplotlib>=3.7
+seaborn>=0.13
+requests>=2.31
+nbclient>=0.8
+nbformat>=5.9
+# байесовский стек
+pymc>=6.4
+pymc-extras
+arviz>=1.0
+arviz-plots

@@ -1,0 +1,16 @@
+{
+ "Q_BAR": 300,
+ "AOV": 1200,
+ "S": 0.035,
+ "AREA": 50,
+ "RENT_M2": 2500,
+ "RENT_ELAST": 1.0,
+ "STAFF": 143000,
+ "OTHER": 30000,
+ "CAPEX": 1300000,
+ "R_YEAR": 0.2,
+ "HORIZON_M": 36,
+ "W_RING": 1.0,
+ "L_CAP": 2.0,
+ "MIN_POP": 1000
+}

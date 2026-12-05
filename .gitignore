@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual env
+.venv/
+venv/
+env/
+
+# Data: raw files are large (> 1 GB), not committed
+data/raw/
+
+# Processed data: regeneratable from scripts
+data/processed/*.parquet
+data/processed/*.gpkg
+data/processed/*.json
+
+# Keep old_project_reference (small, useful for prior calibration)
+!data/old_project_reference/
+
+# Outputs: regeneratable
+output/figs/*.png
+output/tables/*.csv
+
+# Keep directory structure
+output/figs/.gitkeep
+output/tables/.gitkeep
+
+# Jupyter
+.ipynb_checkpoints/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
