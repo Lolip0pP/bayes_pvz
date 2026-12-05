@@ -1,3 +1,4 @@
+"""Generate EDA plots. Usage: python src/04_eda.py"""
 import sys, re
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -11,9 +12,12 @@ import statsmodels.formula.api as smf
 
 
 def main():
-    import matplotlib; matplotlib.use("Agg")
+    import matplotlib
+    matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    hexes = gpd.read_file(PROC / 'hexes.gpkg')
+    points = pd.read_parquet(PROC / 'points_S2_S3.parquet')
 
     fig, axes = plt.subplots(1, 4, figsize=(20, 5.5))
     spec = [("pop_dens", "Плотность населения, чел./км²", "Blues"),
@@ -35,23 +39,7 @@ def main():
             "dist_metro", "n_malls", "n_comp", "entryc_S2_S3", "exitc_S2_S3"]
     hexes[cols].corr(method="spearman").round(2)
 
-    hexes = gpd.GeoDataFrame(hexes, geometry="geometry", crs=4326)
-    hexes.to_file(PROC / "hexes.gpkg", driver="GPKG")
-    hexes.drop(columns="geometry").to_parquet(PROC / "hexes.parquet")
-    for k, df in points.items():
-        df.to_parquet(PROC / f"points_{k}.parquet")
-    pd.concat([df.assign(snapshot=s) for s, df in pvz.items()]).reset_index().to_parquet(PROC / "wb_pvz_all_snapshots.parquet")
-    for (a, b), (c, o) in flows.items():
-        c.reset_index().to_parquet(PROC / f"closed_{a}_{b}.parquet")
-        o.reset_index().to_parquet(PROC / f"opened_{a}_{b}.parquet")
-    mkad.to_file(PROC / "mkad.gpkg", driver="GPKG")
-    dist.to_file(PROC / "districts.gpkg", driver="GPKG")
-    gpd.GeoDataFrame(st[["name", "metro"]], geometry=st.geometry, crs=4326).to_file(PROC / "stations.gpkg", driver="GPKG")
-    comp.to_file(PROC / "competitors_osm.gpkg", driver="GPKG")
-    gpd.GeoDataFrame(geometry=malls.reset_index(drop=True), crs=4326).to_file(PROC / "malls.gpkg", driver="GPKG")
-    json.dump({"snapshots": SNAP, "days": DAYS}, open(PROC / "meta.json", "w", encoding="utf8"), ensure_ascii=False, indent=1)
-    print(sorted(p.name for p in PROC.iterdir()))
-
+    print("EDA figures saved to", FIGS)
 
 
 if __name__ == "__main__":

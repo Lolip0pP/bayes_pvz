@@ -1,3 +1,4 @@
+"""Build hexagon panel (static covariates). Usage: python src/02_build_hexes.py"""
 import sys, re
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -11,9 +12,13 @@ import statsmodels.formula.api as smf
 
 
 def main():
-    import matplotlib; matplotlib.use("Agg")
+    import matplotlib
+    matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    PBF = RAW / 'osm' / 'Moscow.osm.pbf'
+    kontur_gpkg = RAW / 'kontur' / 'kontur_population_RU_20231101.gpkg'
+    realty_msk = RAW / 'district' / 'realty_2021_moscow.parquet'
 
     roads = pyogrio.read_dataframe(PBF, layer="lines", where="highway IN ('trunk','motorway')", on_invalid="ignore")
     mkad_lines = roads[roads["name"].fillna("").str.contains("МКАД", regex=False)]
@@ -104,6 +109,85 @@ def main():
     (bld.groupby("cls").agg(зданий=("floor", "size"), этажность_медиана=("levels_f", "median"),
                             площадь_этажей_млн_м2=("floor", lambda x: x.sum() / 1e6)).round(2))
 
+    floor = bld.pivot_table(index="h3", columns="cls", values="floor", aggfunc="sum", fill_value=0)
+    floor.columns = [f"fl_{c}" for c in floor.columns]
+    hexes = hexes.merge(floor, left_on="h3", right_index=True, how="left")
+    fl_cols = [c for c in hexes.columns if c.startswith("fl_")]
+    hexes[fl_cols] = hexes[fl_cols].fillna(0)
+    hexes["fl_total"] = hexes[fl_cols].sum(axis=1)
+    hexes["fl_business"] = hexes["fl_office"] + hexes["fl_commercial"]
+    # доля жилья в площади зданий
+    known = hexes["fl_res"] + hexes["fl_office"] + hexes["fl_commercial"] + hexes["fl_industrial"] + hexes["fl_social"]
+    hexes["res_share"] = (hexes["fl_res"] / known).where(known > 0, 0)
+
+    def to_hex_counts(lat, lon, name):
+        h = pd.Series([h3.latlng_to_cell(a, b, RES) for a, b in zip(lat, lon)])
+        return h[h.isin(HEXSET)].value_counts().rename(name)
+    
+    
+    # офисы
+    off_pts = pts_in[pts_in["other_tags"].fillna("").str.contains('"office"=>', regex=False)]
+    off_poly = mp_in[mp_in["office"].notna()].representative_point()
+    off_lat = np.r_[off_pts.geometry.y, off_poly.y]
+    off_lon = np.r_[off_pts.geometry.x, off_poly.x]
+    
+    # станции метро, МЦК, МЦД
+    rw = tag(pts["other_tags"], "railway")
+    st = pts[rw.isin(["station", "halt"])].copy()
+    st["metro"] = tag(st["other_tags"], "station").eq("subway")
+    st = st[st.within(mkad_poly.buffer(0.02))]
+    
+    # ТЦ от 5000 м2
+    malls_p = mp_in[mp_in["shop"].eq("mall")]
+    malls_p = malls_p[to_m(malls_p).area >= 5000].representative_point()
+    mall_pts = pts_in[tag(pts_in["other_tags"], "shop").eq("mall")].geometry
+    malls = gpd.GeoSeries(pd.concat([malls_p, mall_pts]), crs=4326)
+    
+    # конкуренты Ozon и Яндекс Маркет
+    def competitors(df, other_col="other_tags"):
+        br = tag(df[other_col], "brand").fillna("") + " " + df["name"].fillna("")
+        amen = tag(df[other_col], "amenity").fillna("")
+        shop = tag(df[other_col], "shop").fillna("")
+        if "amenity" in df.columns:
+            amen = amen.where(amen != "", df["amenity"].fillna(""))
+            shop = shop.where(shop != "", df["shop"].fillna(""))
+        pickup = shop.eq("outpost") | amen.eq("product_pickup")
+        ozon = br.str.contains("Ozon|Озон", case=False) & ~br.str.contains("банк|box", case=False)
+        ym = br.str.contains("Яндекс.Маркет|Яндекс Маркет|Yandex Market", case=False)
+        return df[pickup & (ozon | ym)].assign(brand_g=np.where(ozon[pickup & (ozon | ym)], "ozon", "ym"))
+    
+    
+    comp = pd.concat([competitors(pts_in).assign(geometry=lambda d: d.geometry),
+                      competitors(mp_in).assign(geometry=lambda d: d.representative_point())])
+    comp = gpd.GeoDataFrame(comp[["brand_g", "geometry"]], crs=4326)
+    # WB в OSM, чтобы проверить полноту OSM
+    wb_osm = pts_in[(tag(pts_in["other_tags"], "brand").fillna("") + pts_in["name"].fillna("")).str.contains("Wildberries|Вайлдберриз", case=False)]
+    
+    print(f"Офисов (POI): {len(off_lat)}, станций: {len(st)} (из них метро {st.metro.sum()}), ТЦ: {len(malls)}")
+    print(f"ПВЗ конкурентов в OSM: {comp.brand_g.value_counts().to_dict()}")
+    print(f"Полнота OSM по пунктам выдачи: WB в OSM {len(wb_osm)} при {len(pvz['S3'])} в реестре "
+          f"({len(wb_osm) / len(pvz['S3']):.0%}) -> конкуренты из OSM это прокси, нужны проверки без них")
+
+    hexes = (hexes
+             .merge(to_hex_counts(off_lat, off_lon, "n_office_poi"), left_on="h3", right_index=True, how="left")
+             .merge(to_hex_counts(malls.y, malls.x, "n_malls"), left_on="h3", right_index=True, how="left")
+             .merge(to_hex_counts(comp.geometry.y, comp.geometry.x, "n_comp"), left_on="h3", right_index=True, how="left")
+             .merge(to_hex_counts(comp[comp.brand_g == "ozon"].geometry.y, comp[comp.brand_g == "ozon"].geometry.x, "n_ozon"),
+                    left_on="h3", right_index=True, how="left"))
+    for c in ["n_office_poi", "n_malls", "n_comp", "n_ozon"]:
+        hexes[c] = hexes[c].fillna(0).astype(int)
+    
+    # расстояния в км
+    hx_xy = xy_m(hexes)
+    st_xy = np.c_[to_m(st).geometry.x, to_m(st).geometry.y]
+    mall_xy = np.c_[malls.to_crs(CRS_M).x, malls.to_crs(CRS_M).y]
+    kr = gpd.GeoSeries(gpd.points_from_xy([KREMLIN[1]], [KREMLIN[0]]), crs=4326).to_crs(CRS_M)
+    hexes["dist_center"] = np.hypot(hx_xy[:, 0] - kr.x[0], hx_xy[:, 1] - kr.y[0]) / 1000
+    hexes["dist_station"] = cKDTree(st_xy).query(hx_xy)[0] / 1000
+    hexes["dist_metro"] = cKDTree(st_xy[st.metro.values]).query(hx_xy)[0] / 1000
+    hexes["n_station_1km"] = [len(x) for x in cKDTree(st_xy).query_ball_point(hx_xy, 1000)]
+    hexes["dist_mall"] = cKDTree(mall_xy).query(hx_xy)[0] / 1000
+
     re_ = pd.read_parquet(realty_msk)
     re_ = re_[re_.area.between(12, 300) & (re_.price > 0)].copy()
     re_["ppm"] = re_.price / re_.area
@@ -148,38 +232,6 @@ def main():
         near = gpd.sjoin_nearest(to_m(hc[miss.values]), to_m(dist[["district", "geometry"]]), how="left")
         hexes.loc[miss, "district"] = near[~near.index.duplicated()]["district"].values
     print(f"Районов: {hexes.district.nunique()}; гексагонов, отнесённых к Кунцеву: {west.sum()}, к ближайшему: {miss.sum()}")
-
-    for s in ORDER:
-        hexes[f"N_{s}"] = hexes["h3"].map(pvz[s]["h3"].value_counts()).fillna(0).astype(int)
-    for a, b in INTERVALS:
-        closed, opened = flows[(a, b)]
-        key = f"{a}_{b}"
-        hexes[f"exit_{key}"] = hexes["h3"].map(closed["h3"].value_counts()).fillna(0).astype(int)
-        hexes[f"entry_{key}"] = hexes["h3"].map(opened["h3"].value_counts()).fillna(0).astype(int)
-        hexes[f"exitc_{key}"] = hexes["h3"].map(closed.loc[~closed.relabel, "h3"].value_counts()).fillna(0).astype(int)
-        hexes[f"entryc_{key}"] = hexes["h3"].map(opened.loc[~opened.relabel, "h3"].value_counts()).fillna(0).astype(int)
-        # переезды (тот же id, другой гексагон)
-        common = pvz[a].index.intersection(pvz[b].index)
-        mv = common[pvz[a].loc[common, "h3"].values != pvz[b].loc[common, "h3"].values]
-        move_out = hexes["h3"].map(pvz[a].loc[mv, "h3"].value_counts()).fillna(0)
-        move_in = hexes["h3"].map(pvz[b].loc[mv, "h3"].value_counts()).fillna(0)
-        print(f"{key}: точек сменили гексагон {len(mv)}")
-        # проверка баланса
-        assert (hexes[f"N_{b}"] == hexes[f"N_{a}"] + hexes[f"entry_{key}"] - hexes[f"exit_{key}"] + move_in - move_out).all()
-    
-    # ПВЗ на 1000 жителей
-    hexes["pvz_per_1000"] = np.where(hexes["pop"] > 0, hexes["N_S2"] / hexes["pop"] * 1000, np.nan)
-    summary = pd.DataFrame({
-        "ПВЗ на начало": [hexes[f"N_{a}"].sum() for a, b in INTERVALS],
-        "открытия": [hexes[f"entry_{a}_{b}"].sum() for a, b in INTERVALS],
-        "закрытия": [hexes[f"exit_{a}_{b}"].sum() for a, b in INTERVALS],
-        "открытия без перерег.": [hexes[f"entryc_{a}_{b}"].sum() for a, b in INTERVALS],
-        "закрытия без перерег.": [hexes[f"exitc_{a}_{b}"].sum() for a, b in INTERVALS],
-        "дней": [DAYS[f"{a}_{b}"] for a, b in INTERVALS],
-    }, index=[f"{a}->{b}" for a, b in INTERVALS])
-    summary["закрытия, % в год"] = (summary["закрытия без перерег."] / summary["ПВЗ на начало"] * 365 / summary["дней"] * 100).round(1)
-    summary["открытия, % в год"] = (summary["открытия без перерег."] / summary["ПВЗ на начало"] * 365 / summary["дней"] * 100).round(1)
-    summary
 
     hexes = gpd.GeoDataFrame(hexes, geometry="geometry", crs=4326)
     hexes.to_file(PROC / "hexes.gpkg", driver="GPKG")
