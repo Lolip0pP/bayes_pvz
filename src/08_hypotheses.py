@@ -374,6 +374,8 @@ def main():
         npv = npv_analysis(idata)
         print("\n--- 5.9: LOO ---")
         loo_comparison(idata, data, model_mod)
+        print("\n--- 5.11: Tornado plot ---")
+        tornado_plot(idata)
         print("\n--- 5.13: Conclusions ---")
         conclusions()
         h_tab = pd.DataFrame(
@@ -402,6 +404,33 @@ def main():
         print("\n--- 5.12: Synthetic power ---")
         power = synthetic_power(idata, data, model_mod)
         print("\n=== Power phase complete ===")
+
+
+def tornado_plot(idata):
+    """5.11: Tornado plot by |beta| posterior median."""
+    from importlib import import_module
+    model_mod = import_module("05_model")
+    feature_names = model_mod.ALL_X
+    beta_med = idata.posterior["beta"].values.reshape(-1, 12).mean(axis=0)
+    beta_lo = np.percentile(idata.posterior["beta"].values.reshape(-1, 12), 2.5, axis=0)
+    beta_hi = np.percentile(idata.posterior["beta"].values.reshape(-1, 12), 97.5, axis=0)
+    order = np.argsort(-np.abs(beta_med))
+    fig, ax = plt.subplots(figsize=(8, 5))
+    y_pos = np.arange(len(feature_names))
+    lo = np.minimum(beta_lo[order], beta_hi[order])
+    w = np.abs(beta_hi[order] - beta_lo[order])
+    ax.barh(y_pos, w, left=lo,
+            color="lightsteelblue", alpha=0.7, height=0.6)
+    ax.scatter(beta_med[order], y_pos, color="navy", zorder=5, s=30)
+    ax.set_yticks(y_pos)
+    ax.set_yticklabels([feature_names[i] for i in order])
+    ax.axvline(0, color="red", ls="--", alpha=0.5, lw=0.8)
+    ax.set_xlabel("Posterior median beta")
+    ax.set_title("Tornado: factor importance (|beta|)")
+    plt.tight_layout()
+    plt.savefig(FIGS / "20_tornado.png", dpi=150)
+    plt.close()
+    print("Saved: 20_tornado.png")
 
 
 if __name__ == "__main__":

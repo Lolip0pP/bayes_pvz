@@ -35,45 +35,54 @@ bayes_pvz/
 +-- .gitignore
 +-- src/
 |   +-- common.py             <-- пути, константы, утилиты
-|   +-- 01_download.py        <-- загрузка данных (идемпотентно)
-|   +-- 02_build_hexes.py     <-- панель гексагонов
+|   +-- 01_download.py        <-- загрузка данных (идемпотентно, ~1 GB)
+|   +-- 02_build_hexes.py     <-- панель гексагонов + ковариаты
 |   +-- 03_build_points.py    <-- датасет по точкам + потоки
-|   +-- 04_eda.py             <-- EDA-графики
+|   +-- 04_eda.py             <-- EDA-графики (maps, distributions, survival, Moran)
+|   +-- 05_model.py           <-- PyMC survival model (R2D2, ICAR)
+|   +-- 06_priors_ppc.py      <-- визуализация приоров + prior predictive
+|   +-- 07_posterior.py       <-- полный MCMC 4x2000 + диагностика
+|   +-- 08_hypotheses.py      <-- H1-H4, NPV, LOO, tornado, мощность
 +-- notebooks/
+|   +-- run_all.ipynb         <-- запуск ВСЕХ скриптов по порядку
 |   +-- report.ipynb          <-- единый ноутбук для сдачи
 +-- data/
 |   +-- raw/                  <-- исходные данные (НЕ в git, ~1 GB)
 |   +-- processed/            <-- обработанные данные (НЕ в git)
 |   +-- old_project_reference/ <-- таблицы/карты из старого проекта
 +-- output/
-    +-- figs/                 <-- графики (НЕ в git)
-    +-- tables/               <-- таблицы (НЕ в git)
+    +-- figs/                 <-- 20+ графиков (НЕ в git)
+    +-- tables/               <-- CSV + pkl (НЕ в git)
 ```
 
 ## Как запустить
 
+### Вариант A: Jupyter Notebook (рекомендуется)
+
 ```bash
-# 1. Активировать venv
+cd bayes_pvz
 source ../.venv/Scripts/activate  # Windows
 # или: . ../.venv/bin/activate    # Linux/Mac
+jupyter notebook notebooks/run_all.ipynb
+```
 
-# 2. Установить зависимости
-pip install -r requirements.txt
+Открыть `run_all.ipynb` и выполнять ячейки по порядку (Shift+Enter).
+Первый запуск: ~20 мин. Повторный: ~12 мин.
 
-# 3. Загрузить данные (первый запуск, ~1 GB)
-python src/01_download.py
+### Вариант B: из терминала
 
-# 4. Построить панель гексагонов
-python src/02_build_hexes.py
+```bash
+cd bayes_pvz
+source ../.venv/Scripts/activate
 
-# 5. Построить датасет по точкам
-python src/03_build_points.py
-
-# 6. Сгенерировать EDA-графики
-python src/04_eda.py
-
-# 7. Открыть ноутбук
-jupyter notebook notebooks/report.ipynb
+python src/01_download.py          # ~5 мин (первый раз)
+python src/02_build_hexes.py       # ~2 мин
+python src/03_build_points.py      # ~1 мин
+python src/04_eda.py               # ~1 мин
+python src/06_priors_ppc.py        # ~30 сек
+python src/07_posterior.py         # ~7 мин (MCMC 4x2000)
+python src/08_hypotheses.py --step fast    # ~15 сек
+python src/08_hypotheses.py --step power   # ~3 мин
 ```
 
 ## Формальные требования (из "Информация про проекты.pdf")
