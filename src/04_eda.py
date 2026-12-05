@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import ROOT, PROC, FIGS, TABS, CRS_M, to_m, SNAP
+from common import ROOT, PROC, FIGS, TABS, CRS_M, to_m, SNAP, xy_m
 from common import PVZ_TYPES, ORDER, INTERVALS, DAYS
 import numpy as np, pandas as pd, geopandas as gpd
 
@@ -167,6 +167,100 @@ def main():
     print("\n=== EDA complete ===")
     print(f"Figures in {FIGS}")
     print(f"Tables in {TABS}")
+
+    # --- 7. Structure: by format, district, age (1.5) ---
+    fig, axes = plt.subplots(1, 3, figsize=(18, 5))
+    # by format
+    fmt = P.groupby("ptype")["closed_clean"].agg(["count", "mean"]).rename(columns={"count": "n", "mean": "закрылись"})
+    axes[0].bar(fmt.index, fmt["закрылись"], color="steelblue", alpha=0.8, edgecolor="white")
+    axes[0].set_title(f"Доля закрытых по формату (S2->S3)\nобщее: {P.closed_clean.mean():.1%}", fontsize=10)
+    axes[0].set_ylabel("Доля закрытых")
+    for i, (v, n) in enumerate(zip(fmt["закрылись"], fmt["n"])):
+        axes[0].text(i, v + 0.005, f"n={int(n)}", ha="center", fontsize=8)
+    # by district (top 10 by N_S2)
+    top_d = hexes.groupby("district")["N_S2"].sum().nlargest(10).index
+    d_rate = P.groupby("district")["closed_clean"].mean().reindex(top_d)
+    d_n = P.groupby("district")["closed_clean"].count().reindex(top_d)
+    axes[1].bar(range(len(d_rate)), d_rate.values, color="salmon", alpha=0.8, edgecolor="white")
+    axes[1].set_xticks(range(len(d_rate)))
+    axes[1].set_xticklabels(d_rate.index, rotation=45, ha="right", fontsize=7)
+    axes[1].set_title("Доля закрытых по районам (top 10 по N_S2)", fontsize=10)
+    axes[1].set_ylabel("Доля закрытых")
+    # by age group (reused from survival)
+    axes[2].bar(range(len(grp)), grp["rate"], color="steelblue", alpha=0.8, edgecolor="white")
+    axes[2].set_xticks(range(len(grp)))
+    axes[2].set_xticklabels(grp.index, fontsize=8)
+    axes[2].set_title("Доля закрытых по возрасту", fontsize=10)
+    axes[2].set_ylabel("Доля закрытых")
+    for i, (rate, n) in enumerate(zip(grp["rate"], grp["n"])):
+        axes[2].text(i, rate + 0.005, f"n={int(n)}", ha="center", fontsize=7)
+    plt.tight_layout()
+    plt.savefig(FIGS / "06_structure.png", dpi=150)
+    plt.close()
+    print("Saved: 06_structure.png")
+
+    # --- 8. Openings/closures maps (1.6) ---
+    fig, axes = plt.subplots(1, 3, figsize=(18, 5.5))
+    for ax, (a, b) in zip(axes, INTERVALS):
+        key = f"{a}_{b}"
+        net = hexes[f"entryc_{key}"] - hexes[f"exitc_{key}"]
+        hexes.plot(column=net, cmap="RdBu_r", vmin=-net.abs().max(), vmax=net.abs().max(),
+                   ax=ax, linewidth=0)
+        mkad.boundary.plot(ax=ax, color="#555", linewidth=0.6)
+        ax.set_title(f"{a}→{b} ({DAYS[key]} дн.)\n+{hexes[f'entryc_{key}'].sum()} открытий, −{hexes[f'exitc_{key}'].sum()} закрытий", fontsize=10)
+        ax.set_axis_off()
+    plt.tight_layout()
+    plt.savefig(FIGS / "07_flows_maps.png", dpi=150)
+    plt.close()
+    print("Saved: 07_flows_maps.png")
+
+    # --- 9. Power for theta (1.11) ---
+    # For S2->S3: how many closed points had a NEW WB point appear within 500m in S3?
+    from scipy.spatial import cKDTree
+    P_all = pd.read_parquet(PROC / "wb_pvz_all_snapshots.parquet")
+    S2_pts = P_all[P_all.snapshot == "S2"].set_index("id")
+    S3_pts = P_all[P_all.snapshot == "S3"].set_index("id")
+    new_in_S3 = S3_pts.loc[~S3_pts.index.isin(S2_pts.index)]
+    xy_s2 = xy_m(S2_pts)
+    xy_new = xy_m(new_in_S3) if len(new_in_S3) > 0 else np.empty((0, 2))
+    if len(xy_new) > 0:
+        tree_new = cKDTree(xy_new)
+        d_nn, _ = tree_new.query(xy_s2, k=1)
+        n_new_neighbors_500 = int((d_nn <= 500).sum())
+    else:
+        n_new_neighbors_500 = 0
+    n_closed_s2 = int(P["closed_clean"].sum())
+    theta_table = pd.DataFrame({
+        "интервал": [f"{a}->{b}" for a, b in INTERVALS],
+        "дней": [DAYS[f"{a}_{b}"] for a, b in INTERVALS],
+        "закрытия_чистые": [hexes[f"exitc_{a}_{b}"].sum() for a, b in INTERVALS],
+        "открытия_чистые": [hexes[f"entryc_{a}_{b}"].sum() for a, b in INTERVALS],
+    })
+    theta_table.to_csv(TABS / "theta_power.csv", index=False, encoding="utf-8-sig")
+    print("Saved: theta_power.csv")
+    print(f"S2->S3: новых точек в S3 = {len(new_in_S3)}, из них в 500м от точки S2: {n_new_neighbors_500}")
+    print(f"S2->S3: закрытий = {n_closed_s2}")
+    print(f"Мощность для θ: {n_new_neighbors_500}/{len(S2_pts)} точек имеют нового соседа в 500м")
+
+    # --- 10. Variable reference table (1.12) ---
+    var_rows = []
+    for c in hexes.columns:
+        if c == "geometry":
+            continue
+        var_rows.append({"переменная": c, "тип": str(hexes[c].dtype), "NaN": int(hexes[c].isna().sum()),
+                         "min": hexes[c].min() if hexes[c].dtype != object else "—",
+                         "max": hexes[c].max() if hexes[c].dtype != object else "—",
+                         "источник": "02_build_hexes" if c not in [f"N_{s}" for s in ORDER] else "03_build_points"})
+    for c in P.columns:
+        var_rows.append({"переменная": f"[точка] {c}", "тип": str(P[c].dtype), "NaN": int(P[c].isna().sum()),
+                         "min": P[c].min() if P[c].dtype != object else "—",
+                         "max": P[c].max() if P[c].dtype != object else "—",
+                         "источник": "03_build_points"})
+    var_tab = pd.DataFrame(var_rows)
+    var_tab.to_csv(TABS / "variables_reference.csv", index=False, encoding="utf-8-sig")
+    print("Saved: variables_reference.csv")
+    print(f"  гексагонов: {len(hexes)} строк x {len(hexes.columns)} колонок")
+    print(f"  точек S2: {len(P)} строк x {len(P.columns)} колонок")
 
 
 if __name__ == "__main__":
