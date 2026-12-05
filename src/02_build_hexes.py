@@ -239,8 +239,7 @@ def main():
     dist.to_file(PROC / "districts.gpkg", driver="GPKG")
     st_cols = [c for c in ["name", "metro"] if c in st.columns]
     gpd.GeoDataFrame(st[st_cols], geometry=st.geometry, crs=4326).to_file(PROC / "stations.gpkg", driver="GPKG")
-    comp_gdf = gpd.GeoDataFrame(comp, geometry=gpd.points_from_xy(comp["lon"], comp["lat"]), crs=4326)
-    comp_gdf.to_file(PROC / "competitors_osm.gpkg", driver="GPKG")
+    comp.to_file(PROC / "competitors_osm.gpkg", driver="GPKG")
     gpd.GeoDataFrame(geometry=malls.reset_index(drop=True), crs=4326).to_file(PROC / "malls.gpkg", driver="GPKG")
     print(f"Saved: hexes ({len(hexes)}x{len(hexes.columns)})")
 
