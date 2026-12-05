@@ -14,6 +14,7 @@ esda>=2.7
 spreg>=1.2
 matplotlib>=3.7
 seaborn>=0.13
+mapclassify>=2.9
 requests>=2.31
 nbclient>=0.8
 nbformat>=5.9
